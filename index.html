@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guitar Tuner</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0e1116;
+  --panel: #171b22;
+  --panel-2: #1f242d;
+  --text: #e8edf2;
+  --muted: #8a94a3;
+  --accent: #4cc2ff;
+  --good: #34d399;
+  --flat: #fbbf24;   /* too low → tighten */
+  --sharp: #f472b6;  /* too high → loosen */
+  --line: #2a313b;
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100%;
+  padding: 24px 16px 40px;
+}
+
+header {
+  text-align: center;
+  margin-bottom: 18px;
+}
+header h1 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+header p {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-top: 4px;
+}
+
+.card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.45);
+}
+
+/* Start button */
+.start-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 0;
+}
+button.primary {
+  appearance: none;
+  border: none;
+  background: var(--accent);
+  color: #06222e;
+  font-size: 1.05rem;
+  font-weight: 700;
+  padding: 14px 30px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.08s ease, filter 0.15s ease;
+}
+button.primary:hover { filter: brightness(1.08); }
+button.primary:active { transform: scale(0.97); }
+button.ghost {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+button.ghost:hover { color: var(--text); border-color: var(--muted); }
+
+.hint { color: var(--muted); font-size: 0.8rem; text-align: center; max-width: 320px; }
+
+/* Note display */
+.display { text-align: center; }
+.note-name {
+  font-size: 5.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -2px;
+  transition: color 0.15s ease;
+}
+.note-name .oct { font-size: 2rem; vertical-align: super; color: var(--muted); font-weight: 600; }
+.freq {
+  color: var(--muted);
+  font-size: 0.95rem;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+  min-height: 1.2em;
+}
+
+/* Tuning meter */
+.meter {
+  position: relative;
+  height: 90px;
+  margin: 22px 0 8px;
+}
+.meter .scale {
+  position: absolute;
+  left: 0; right: 0; top: 50%;
+  height: 2px;
+  background: var(--line);
+}
+.meter .center {
+  position: absolute;
+  left: 50%;
+  top: 20px; bottom: 20px;
+  width: 2px;
+  background: var(--good);
+  transform: translateX(-50%);
+  opacity: 0.7;
+}
+.meter .ticks {
+  position: absolute;
+  left: 0; right: 0; top: 50%;
+  height: 0;
+}
+.meter .tick {
+  position: absolute;
+  top: -6px;
+  width: 1px; height: 12px;
+  background: var(--line);
+  transform: translateX(-50%);
+}
+.meter .needle {
+  position: absolute;
+  top: 8px; bottom: 8px;
+  left: 50%;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--muted);
+  transform: translateX(-50%);
+  transition: left 0.08s linear, background 0.15s ease;
+}
+.meter .labels {
+  position: absolute;
+  left: 0; right: 0; bottom: -4px;
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+/* Instruction */
+.instruction {
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+  min-height: 1.6em;
+  margin-top: 6px;
+  transition: color 0.15s ease;
+}
+.cents {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  min-height: 1.2em;
+}
+
+/* String selector */
+.strings {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+.string-chip {
+  width: 46px; height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  position: relative;
+}
+.string-chip small {
+  position: absolute;
+  bottom: 3px; right: 5px;
+  font-size: 0.55rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.string-chip.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(76,194,255,0.25) inset;
+}
+.string-chip.locked {
+  border-color: var(--accent);
+  background: rgba(76,194,255,0.12);
+}
+.string-chip.in-tune {
+  border-color: var(--good);
+  background: rgba(52,211,153,0.18);
+}
+
+.mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.toggle {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.toggle button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+.toggle button.on { background: var(--panel-2); color: var(--text); }
+
+.status {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 16px;
+  min-height: 1.2em;
+}
+.error { color: var(--sharp); }
+
+footer {
+  margin-top: 26px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-align: center;
+  max-width: 440px;
+  line-height: 1.5;
+}
+footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎸 Guitar Tuner</h1>
+  <p>Standard tuning &middot; E A D G B E</p>
+</header>
+
+<div class="card">
+  <!-- Start screen -->
+  <div id="startScreen" class="start-wrap">
+    <button id="startBtn" class="primary">Start tuning</button>
+    <p class="hint">Allow microphone access, then pluck a string. The tuner listens and tells you whether to tighten or loosen it.</p>
+  </div>
+
+  <!-- Tuner screen -->
+  <div id="tunerScreen" style="display:none;">
+    <div class="display">
+      <div id="noteName" class="note-name">--</div>
+      <div id="freq" class="freq">listening…</div>
+    </div>
+
+    <div class="meter">
+      <div class="scale"></div>
+      <div class="ticks" id="ticks"></div>
+      <div class="center"></div>
+      <div id="needle" class="needle"></div>
+      <div class="labels"><span>♭ &minus;50</span><span>0</span><span>+50 ♯</span></div>
+    </div>
+
+    <div id="instruction" class="instruction">Pluck a string</div>
+    <div id="cents" class="cents"></div>
+
+    <div class="strings" id="strings"></div>
+
+    <div class="mode-row">
+      <span>String:</span>
+      <div class="toggle">
+        <button id="autoBtn" class="on">Auto</button>
+        <button id="manualBtn">Manual</button>
+      </div>
+    </div>
+
+    <div id="status" class="status"></div>
+  </div>
+</div>
+
+<footer>
+  Works best in a quiet room. Use headphones or play one string at a time for the cleanest reading.
+  Needs a browser with microphone support.
+</footer>
+
+<script>
+"use strict";
+
+// ---- Standard guitar string targets ----
+// name, octave, frequency (Hz), midi
+const STRINGS = [
+  { name: "E", octave: 2, freq: 82.41,  label: "6" },
+  { name: "A", octave: 2, freq: 110.00, label: "5" },
+  { name: "D", octave: 3, freq: 146.83, label: "4" },
+  { name: "G", octave: 3, freq: 196.00, label: "3" },
+  { name: "B", octave: 3, freq: 246.94, label: "2" },
+  { name: "E", octave: 4, freq: 329.63, label: "1" },
+];
+const IN_TUNE_CENTS = 5; // within ±5 cents counts as in tune
+
+// ---- State ----
+let audioCtx = null;
+let analyser = null;
+let micStream = null;
+let rafId = null;
+let buf = null;
+let mode = "auto";          // "auto" | "manual"
+let selectedIndex = null;   // manual target index
+let lastStableIndex = null; // for auto highlighting
+let smoothedCents = 0;
+let inTuneCounter = 0;
+
+// ---- DOM ----
+const startScreen = document.getElementById("startScreen");
+const tunerScreen = document.getElementById("tunerScreen");
+const startBtn = document.getElementById("startBtn");
+const noteNameEl = document.getElementById("noteName");
+const freqEl = document.getElementById("freq");
+const needle = document.getElementById("needle");
+const instruction = document.getElementById("instruction");
+const centsEl = document.getElementById("cents");
+const stringsEl = document.getElementById("strings");
+const statusEl = document.getElementById("status");
+const autoBtn = document.getElementById("autoBtn");
+const manualBtn = document.getElementById("manualBtn");
+const ticksEl = document.getElementById("ticks");
+
+// Build meter ticks
+for (let c = -50; c <= 50; c += 10) {
+  const t = document.createElement("div");
+  t.className = "tick";
+  t.style.left = (50 + c) + "%";
+  ticksEl.appendChild(t);
+}
+
+// Build string chips
+const chips = STRINGS.map((s, i) => {
+  const chip = document.createElement("div");
+  chip.className = "string-chip";
+  chip.innerHTML = s.name + "<small>" + s.label + "</small>";
+  chip.title = s.name + s.octave + " (" + s.freq.toFixed(2) + " Hz)";
+  chip.addEventListener("click", () => {
+    setMode("manual");
+    selectedIndex = i;
+    updateChips();
+  });
+  stringsEl.appendChild(chip);
+  return chip;
+});
+
+function setMode(m) {
+  mode = m;
+  autoBtn.classList.toggle("on", m === "auto");
+  manualBtn.classList.toggle("on", m === "manual");
+  if (m === "auto") selectedIndex = null;
+  updateChips();
+}
+autoBtn.addEventListener("click", () => setMode("auto"));
+manualBtn.addEventListener("click", () => setMode("manual"));
+
+function updateChips(activeIndex, inTune) {
+  chips.forEach((chip, i) => {
+    chip.classList.remove("active", "locked", "in-tune");
+    if (mode === "manual" && i === selectedIndex) {
+      chip.classList.add("locked");
+      if (inTune && i === activeIndex) chip.classList.add("in-tune");
+    } else if (mode === "auto" && i === activeIndex) {
+      chip.classList.add(inTune ? "in-tune" : "active");
+    }
+  });
+}
+
+// ---- Start / mic ----
+startBtn.addEventListener("click", start);
+
+async function start() {
+  statusEl.textContent = "";
+  statusEl.classList.remove("error");
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        autoGainControl: false,
+        noiseSuppression: false,
+      }
+    });
+  } catch (err) {
+    startScreen.querySelector(".hint").innerHTML =
+      '<span class="error">Microphone access was blocked. Allow it in your browser settings and try again.</span>';
+    return;
+  }
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+
+  const source = audioCtx.createMediaStreamSource(micStream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 4096;
+  buf = new Float32Array(analyser.fftSize);
+  source.connect(analyser);
+
+  startScreen.style.display = "none";
+  tunerScreen.style.display = "block";
+  loop();
+}
+
+// ---- Pitch detection: autocorrelation with parabolic interpolation ----
+function detectPitch(buffer, sampleRate) {
+  const SIZE = buffer.length;
+
+  // RMS gate — ignore silence
+  let rms = 0;
+  for (let i = 0; i < SIZE; i++) rms += buffer[i] * buffer[i];
+  rms = Math.sqrt(rms / SIZE);
+  if (rms < 0.008) return -1;
+
+  // Trim to the loud central region
+  let r1 = 0, r2 = SIZE - 1;
+  const thres = 0.2;
+  for (let i = 0; i < SIZE / 2; i++) {
+    if (Math.abs(buffer[i]) < thres) { r1 = i; break; }
+  }
+  for (let i = 1; i < SIZE / 2; i++) {
+    if (Math.abs(buffer[SIZE - i]) < thres) { r2 = SIZE - i; break; }
+  }
+  const b = buffer.slice(r1, r2);
+  const n = b.length;
+  if (n < 2) return -1;
+
+  // Autocorrelation
+  const c = new Float32Array(n);
+  for (let lag = 0; lag < n; lag++) {
+    let sum = 0;
+    for (let i = 0; i < n - lag; i++) sum += b[i] * b[i + lag];
+    c[lag] = sum;
+  }
+
+  // Find first dip then the peak after it
+  let d = 0;
+  while (d < n - 1 && c[d] > c[d + 1]) d++;
+  let maxval = -1, maxpos = -1;
+  for (let i = d; i < n; i++) {
+    if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
+  }
+  if (maxpos <= 0) return -1;
+
+  // Parabolic interpolation around the peak for sub-sample accuracy
+  let T0 = maxpos;
+  const x1 = c[maxpos - 1] || 0;
+  const x2 = c[maxpos];
+  const x3 = c[maxpos + 1] || 0;
+  const a = (x1 + x3 - 2 * x2) / 2;
+  const bb = (x3 - x1) / 2;
+  if (a) T0 = T0 - bb / (2 * a);
+
+  const freq = sampleRate / T0;
+  if (freq < 60 || freq > 500) return -1; // outside guitar range
+  return freq;
+}
+
+// ---- Helpers ----
+function centsBetween(freq, ref) {
+  return 1200 * Math.log2(freq / ref);
+}
+
+function nearestStringIndex(freq) {
+  let best = 0, bestDist = Infinity;
+  for (let i = 0; i < STRINGS.length; i++) {
+    const d = Math.abs(centsBetween(freq, STRINGS[i].freq));
+    if (d < bestDist) { bestDist = d; best = i; }
+  }
+  return best;
+}
+
+// ---- Main loop ----
+let missCount = 0;
+
+function loop() {
+  rafId = requestAnimationFrame(loop);
+  analyser.getFloatTimeDomainData(buf);
+  const freq = detectPitch(buf, audioCtx.sampleRate);
+
+  if (freq === -1) {
+    missCount++;
+    if (missCount > 18) { // ~0.3s of silence → reset prompt
+      freqEl.textContent = "listening…";
+      noteNameEl.textContent = "--";
+      noteNameEl.style.color = "var(--text)";
+      instruction.textContent = "Pluck a string";
+      instruction.style.color = "var(--text)";
+      centsEl.textContent = "";
+      setNeedle(0, "var(--muted)");
+      updateChips(null, false);
+    }
+    return;
+  }
+  missCount = 0;
+
+  // Which string are we tuning to?
+  const targetIndex = (mode === "manual" && selectedIndex !== null)
+    ? selectedIndex
+    : nearestStringIndex(freq);
+  const target = STRINGS[targetIndex];
+  const cents = centsBetween(freq, target.freq);
+
+  // Smooth the needle a little
+  smoothedCents += (cents - smoothedCents) * 0.35;
+  const clamped = Math.max(-50, Math.min(50, smoothedCents));
+
+  const absCents = Math.abs(smoothedCents);
+  const inTune = absCents <= IN_TUNE_CENTS;
+
+  // Color logic
+  let color;
+  if (inTune) color = "var(--good)";
+  else if (smoothedCents < 0) color = "var(--flat)";   // flat → tighten
+  else color = "var(--sharp)";                          // sharp → loosen
+
+  // Update display
+  noteNameEl.innerHTML = target.name + '<span class="oct">' + target.octave + '</span>';
+  noteNameEl.style.color = color;
+  freqEl.textContent = freq.toFixed(1) + " Hz  →  target " + target.freq.toFixed(2) + " Hz";
+  setNeedle(clamped, color);
+
+  // Instruction
+  if (inTune) {
+    inTuneCounter++;
+    instruction.textContent = "✓ In tune";
+    instruction.style.color = "var(--good)";
+    centsEl.textContent = (smoothedCents >= 0 ? "+" : "") + smoothedCents.toFixed(1) + " cents";
+  } else {
+    inTuneCounter = 0;
+    if (smoothedCents < 0) {
+      instruction.textContent = "Tighten ↑";
+      instruction.style.color = "var(--flat)";
+      centsEl.textContent = absCents.toFixed(0) + " cents flat (too low)";
+    } else {
+      instruction.textContent = "Loosen ↓";
+      instruction.style.color = "var(--sharp)";
+      centsEl.textContent = absCents.toFixed(0) + " cents sharp (too high)";
+    }
+  }
+
+  updateChips(targetIndex, inTune);
+}
+
+function setNeedle(cents, color) {
+  needle.style.left = (50 + cents) + "%";
+  needle.style.background = color;
+}
+</script>
+</body>
+</html>
